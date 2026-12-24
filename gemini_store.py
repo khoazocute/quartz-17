@@ -115,13 +115,33 @@ class GeminiStore:
 
 
 def sync(store, before, jobs, report):
+    """Sync every article; one failure is counted and the run moves on."""
+    width = len(str(len(jobs)))
     with ThreadPoolExecutor(max_workers=5) as pool:
         for index, (key, parts) in enumerate(jobs.items(), 1):
-            sync_article(store, before, key, parts, report, pool)
-            if len(jobs) > 1:
-                print(f"[{index}/{len(jobs)}] {key}   added={report['added']} "
-                      f"updated={report['updated']} skipped={report['skipped']} "
-                      f"indexed={report['files_embedded']}", flush=True)
+            title = next(iter(parts.values())).split("\n", 1)[0].lstrip("# ").strip()
+            title = title if len(title) <= 70 else title[:67] + "..."
+            uploaded = report["files_embedded"]
+            try:
+                outcome = sync_article(store, before, key, parts, report, pool)
+            except Exception as error:
+                report["failed"] += 1
+                outcome = "FAILED"
+                title += f"  ({describe(error)})"
+            else:
+                uploaded = report["files_embedded"] - uploaded
+                if uploaded:
+                    title += f"  ({uploaded} part{'s' * (uploaded > 1)} uploaded)"
+            print(f"[{index:>{width}}/{len(jobs)}] {outcome:<8} {title}", flush=True)
+
+
+def describe(error):
+    """Name the error; show the message only for this project's own built-in errors,
+    because SDK errors can echo requests that contain credentials."""
+    name = type(error).__name__
+    if isinstance(error, (ValueError, RuntimeError, TimeoutError)) and type(error).__module__ == "builtins":
+        return f"{name}: {error}"
+    return name
 
 
 def sync_article(store, before, key, parts, report, pool):
@@ -150,7 +170,6 @@ def sync_article(store, before, key, parts, report, pool):
     # An interrupted upload leaves the old version intact for the next run.
     for item in old:
         store.remove(item)
-    if missing:
-        report["updated" if before.get(key) else "added"] += 1
-    else:
-        report["skipped"] += 1
+    outcome = "skipped" if not missing else "updated" if before.get(key) else "added"
+    report[outcome] += 1
+    return outcome

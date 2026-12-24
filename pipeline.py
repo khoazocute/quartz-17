@@ -25,7 +25,6 @@ def fetch_all_articles():
         page = response.json()
         articles.extend(page["articles"])
         url = page["next_page"]
-    print(f"Fetched {len(articles)} articles", flush=True)
     return articles
 
 

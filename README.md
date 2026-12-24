@@ -11,14 +11,14 @@ Scrapes a public support knowledge base, converts each article to clean Markdown
 ## How to run locally
 
 ```sh
-python -m unittest discover -s tests -v   # 15 offline tests, no key needed
+python -m unittest discover -s tests -v   # 16 offline tests, no key needed
 python main.py --scrape-only              # Markdown only, written to docs_md/
 python main.py                            # scrape + delta sync to Gemini
 python main.py --all                      # sync the whole catalog
 python main.py --ask                      # asks "How do I add a YouTube video?"
 ```
 
-Each run writes its counts to `reports/last-run.json`.
+A sync prints one line per article (`added`, `updated`, `skipped` or `FAILED`) and a summary, and writes the counts to `reports/last-run.json`.
 
 ## Data source
 
@@ -31,6 +31,7 @@ The store itself holds the state, so a fresh cloud runner needs no local state f
 - All parts of an article already exist and are active: **skipped**.
 - The article is new: its parts are uploaded and it counts as **added**.
 - The content changed: new parts are uploaded, and the old version is deleted only after every new part is confirmed active, so it counts as **updated**. A failed run leaves the old version in place, and the next run resumes from the parts that already finished.
+- An upload fails: the article counts as **failed**, keeps its old version and the run continues with the next article. The run then exits 1, so the daily job is marked as failed.
 
 A sync that completed an earlier interrupted run (5 articles were already indexed), then an immediate second run:
 

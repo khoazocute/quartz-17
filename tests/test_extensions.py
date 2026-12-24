@@ -86,9 +86,23 @@ class Delta(unittest.TestCase):
 
     def test_failed_replacement_preserves_old_copy(self):
         self.store.upload = Mock(side_effect=RuntimeError("error"))
-        with self.assertRaises(RuntimeError):
-            sync(self.store, {1: [doc(self.name)]}, plan({1: HEADER + "new"}), Counter())
+        report = Counter()
+        sync(self.store, {1: [doc(self.name)]}, plan({1: HEADER + "new"}), report)
+        self.assertEqual(report, Counter(failed=1))
         self.client.file_search_stores.documents.delete.assert_not_called()
+
+    def test_failure_does_not_stop_other_articles(self):
+        jobs = plan({1: HEADER + "first", 2: HEADER + "second"})
+        bad = next(iter(jobs[1]))
+
+        def upload(name, text):
+            if name == bad:
+                raise RuntimeError("error")
+
+        self.store.upload = upload
+        report = Counter()
+        sync(self.store, {}, jobs, report)
+        self.assertEqual(report, Counter(failed=1, added=1, files_embedded=1, app_chunks_embedded=1))
 
     def test_update_removes_only_after_upload(self):
         mock = Mock()
@@ -126,9 +140,8 @@ class Delta(unittest.TestCase):
         self.client.file_search_stores.upload_to_file_search_store.return_value = SimpleNamespace(
             done=True, error="invalid")
         report = Counter()
-        with self.assertRaises(RuntimeError):
-            sync(self.store, {}, self.parts, report)
-        self.assertFalse(report)
+        sync(self.store, {}, self.parts, report)
+        self.assertEqual(report, Counter(failed=1))
 
     @patch.dict(os.environ, GEMINI_MODEL="test")
     def test_question_targets_same_store(self):
