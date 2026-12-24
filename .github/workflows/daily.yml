@@ -1,0 +1,36 @@
+name: Quartz daily sync
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: quartz-17
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: docker build -t quartz-17 .
+      - run: docker run --rm --entrypoint python quartz-17 -m unittest discover -s tests -v
+      - name: Sync and save counts
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_STORE: ${{ vars.GEMINI_STORE }}
+        run: |
+          test -n "$GEMINI_API_KEY" || { echo "Set the GEMINI_API_KEY repository secret"; exit 1; }
+          mkdir -p reports docs_md
+          docker run --rm --user "$(id -u):$(id -g)" -e GEMINI_API_KEY -e GEMINI_STORE \
+            -v "$PWD/reports:/app/reports" -v "$PWD/docs_md:/app/docs_md" quartz-17
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: run-${{ github.run_id }}
+          path: reports/last-run.json
+          retention-days: 14
+          if-no-files-found: warn

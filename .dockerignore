@@ -1,0 +1,8 @@
+*
+!requirements.txt
+!main.py
+!pipeline.py
+!gemini_store.py
+!prompt.txt
+!tests/
+!tests/*.py
