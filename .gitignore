@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.sample
+.venv/
+venv/
+__pycache__/
+*.pyc
+docs_md/
+reports/
+state.json
+store_name.txt
